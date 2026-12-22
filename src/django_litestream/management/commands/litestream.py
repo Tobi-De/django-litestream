@@ -148,7 +148,8 @@ LITESTREAM_COMMANDS = {
             {
                 "name": "-exec",
                 "help": "Executes a subcommand. Litestream will exit when the child process exits. "
-                "Useful for simple process management.",
+                "Useful for simple process management. Quote multi-word commands, "
+                "e.g. -exec 'gunicorn app:wsgi'.",
                 "required": False,
             },
             {
