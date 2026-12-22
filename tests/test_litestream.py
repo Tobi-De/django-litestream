@@ -256,7 +256,7 @@ def test_generate_temp_config_passes_through_unmanaged_paths():
             assert db_config["replica"]["type"] == "s3"
 
 
-# Every yaml key accepted by Litestream v0.5.20's Config/ReplicaSettings.
+# Every yaml key accepted by Litestream v0.5.21's Config/ReplicaSettings.
 # `shutdown-timeout` is handled by a special raw decode upstream, so the strict
 # key checker added in v0.5.19 currently warns about it despite it being valid.
 UPSTREAM_TOP_LEVEL_OPTIONS = {
@@ -284,6 +284,10 @@ UPSTREAM_TOP_LEVEL_OPTIONS = {
         "source": False,
     },
     "mcp-addr": ":9091",
+    "mcp-auth-token": "secret-token",
+    "mcp-allow-unauthenticated-remote": False,
+    "mcp-allowed-restore-dir": "/tmp/restore",
+    "mcp-allow-daemon-mutations": True,
     "shutdown-timeout": "45s",
     "shutdown-sync-timeout": "30s",
     "shutdown-sync-interval": "1s",
@@ -359,13 +363,17 @@ CONFIG_ONLY_OPTIONS = frozenset(
         "exec",
         "logging",
         "mcp-addr",
+        "mcp-auth-token",
+        "mcp-allow-unauthenticated-remote",
+        "mcp-allowed-restore-dir",
+        "mcp-allow-daemon-mutations",
         "shutdown-timeout",
         "shutdown-sync-timeout",
         "shutdown-sync-interval",
     }
 )
 
-# Every yaml key accepted by Litestream v0.5.20's ReplicaConfig.
+# Every yaml key accepted by Litestream v0.5.21's ReplicaConfig.
 UPSTREAM_REPLICA_OPTIONS = {
     "type": "s3",
     "name": "primary",
@@ -378,7 +386,7 @@ UPSTREAM_REPLICA_OPTIONS = {
     },
 }
 
-# Every yaml key accepted by Litestream v0.5.20's DBConfig.
+# Every yaml key accepted by Litestream v0.5.21's DBConfig.
 UPSTREAM_DB_OPTIONS = {
     "path": "/srv/example.db",
     "dir": "/srv/databases",
@@ -585,7 +593,7 @@ def test_parse_args_no_extra_options(subcommand):
         ("ltx", {"db_path": "/tmp/db.sqlite3"}, ["/tmp/db.sqlite3"]),
         ("ltx", {"level": "all"}, ["-level", "all"]),
         ("ltx", {"json": True}, ["-json"]),
-        ("replicate", {"exec": ["gunicorn", "app"]}, ["-exec", "gunicorn app"]),
+        ("replicate", {"exec": "gunicorn app"}, ["-exec", "gunicorn app"]),
         ("replicate", {"once": True}, ["-once"]),
         ("replicate", {"force_snapshot": True}, ["-force-snapshot"]),
         ("replicate", {"enforce_retention": True}, ["-enforce-retention"]),
@@ -609,6 +617,11 @@ def test_parse_args_no_extra_options(subcommand):
         ("restore", {"follow_interval": "5s"}, ["-follow-interval", "5s"]),
         (
             "restore",
+            {"exec": "my-app --readonly"},
+            ["-exec", "my-app --readonly"],
+        ),
+        (
+            "restore",
             {"follow_lock_timeout": "5s"},
             ["-follow-lock-timeout", "5s"],
         ),
@@ -625,6 +638,23 @@ def test_parse_args_no_extra_options(subcommand):
         ),
         ("reset", {"db_path": "/tmp/db.sqlite3"}, ["/tmp/db.sqlite3"]),
         ("reset", {"dry_run": True}, ["-dry-run"]),
+        ("doctor", {"check_s3": True}, ["-check-s3"]),
+        ("doctor", {"fix": True}, ["-fix"]),
+        ("doctor", {"json": True}, ["-json"]),
+        ("mcp", {"addr": "127.0.0.1:8080"}, ["-addr", "127.0.0.1:8080"]),
+        ("mcp", {"auth_token": "secret"}, ["-auth-token", "secret"]),
+        (
+            "mcp",
+            {"allow_unauthenticated_remote": True},
+            ["-allow-unauthenticated-remote"],
+        ),
+        ("mcp", {"allow_offline_reset": True}, ["-allow-offline-reset"]),
+        ("mcp", {"socket": "/tmp/sock"}, ["-socket", "/tmp/sock"]),
+        (
+            "mcp",
+            {"allow_daemon_mutations": True},
+            ["-allow-daemon-mutations"],
+        ),
     ],
 )
 def test_parse_args_parametrized(subcommand, extra_options, expected_flags):
@@ -644,6 +674,21 @@ def test_parse_args_bool_false_omitted():
             "replicate", {"config": Path("/tmp/cfg.yml"), "once": False}
         )
     assert "-once" not in args
+
+
+def test_restore_exec_string_does_not_consume_db_path():
+    parser = Command().create_parser("manage", "litestream")
+    options = vars(
+        parser.parse_args(["restore", "-exec", 'my-app "hello world"', "default"])
+    )
+    assert options["exec"] == 'my-app "hello world"'
+    assert options["db_path"] == "default"
+
+
+def test_replicate_exec_accepts_single_command_string():
+    parser = Command().create_parser("manage", "litestream")
+    options = vars(parser.parse_args(["replicate", "-exec", "gunicorn app"]))
+    assert options["exec"] == "gunicorn app"
 
 
 def test_parse_args_none_omitted():
@@ -678,6 +723,22 @@ def test_parse_args_db_alias_resolution():
                 "status", {"config": Path("/tmp/cfg.yml"), "db_path": "default"}
             )
     assert "/path/to/db.sqlite3" in args
+
+
+def test_parse_daemon_args_monitor_db_alias_resolution(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cmd = Command()
+    with patch(
+        "django_litestream.management.commands.litestream.settings"
+    ) as mock_conf:
+        mock_conf.DATABASES = {
+            "default": {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": "db.sqlite3",
+            },
+        }
+        args = cmd.parse_daemon_args("monitor", {"db": "default"})
+    assert str(tmp_path / "db.sqlite3") in args
 
 
 # ---------------------------------------------------------------------------
@@ -718,6 +779,11 @@ def test_daemon_args_basic(subcommand):
             "sync",
             {"db_path": "default", "wait": True, "json": True},
             ["default", "-wait", "-json"],
+        ),
+        (
+            "monitor",
+            {"socket": "/tmp/sock", "db": "/tmp/db.sqlite3", "json": True},
+            ["-socket", "/tmp/sock", "-db", "/tmp/db.sqlite3", "-json"],
         ),
     ],
 )
@@ -796,6 +862,38 @@ def test_config_commands_accept_no_expand_env_only_where_supported(subcommand):
     assert "-no-expand-env" in _binary_help(subcommand)
 
 
+def _binary_flag_names(subcommand: str) -> set[str]:
+    return set(
+        re.findall(
+            r"^\s+(-[a-z0-9][a-z0-9-]*)\b", _binary_help(subcommand), re.MULTILINE
+        )
+    )
+
+
+@pytest.mark.parametrize("subcommand", sorted(LITESTREAM_COMMANDS))
+def test_config_command_flags_match_upstream_exactly(subcommand):
+    expected = {
+        argument["name"]
+        for argument in LITESTREAM_COMMANDS[subcommand]["arguments"]
+        if argument["name"].startswith("-")
+    }
+    if subcommand != "version":
+        expected.add("-config")
+    if subcommand in NO_EXPAND_ENV_COMMANDS:
+        expected.add("-no-expand-env")
+    assert _binary_flag_names(subcommand) == expected
+
+
+@pytest.mark.parametrize("subcommand", sorted(DAEMON_COMMANDS))
+def test_daemon_command_flags_match_upstream_exactly(subcommand):
+    expected = {
+        argument["name"]
+        for argument in DAEMON_COMMANDS[subcommand]["arguments"]
+        if argument["name"].startswith("-")
+    }
+    assert _binary_flag_names(subcommand) == expected
+
+
 # ---------------------------------------------------------------------------
 # CLI: handle dispatch
 # ---------------------------------------------------------------------------
@@ -827,6 +925,16 @@ def test_handle_version_verbose_flag(bin_path):
     assert mock_run.call_args[0][0][-1] == "-verbose"
 
 
+def test_handle_doctor_fix_rejected(bin_path):
+    from django.core.management import CommandError
+
+    cmd = Command()
+    with override_settings(LITESTREAM={"bin_path": str(bin_path)}):
+        with patch.object(cmd, "stdout"):
+            with pytest.raises(CommandError, match="temporary config"):
+                cmd.handle(subcommand="doctor", verbosity=1, fix=True)
+
+
 def test_handle_config_reads_config(bin_path):
     litestream_config = {"bin_path": str(bin_path), "dbs": [{"path": "db.sqlite3"}]}
     with override_settings(LITESTREAM=litestream_config):
@@ -851,6 +959,20 @@ def test_handle_daemon_command(bin_path):
             with patch.object(cmd, "stdout"):
                 cmd.handle(subcommand="info", verbosity=1)
     mock_run.assert_called_once()
+
+
+def test_handle_verbose_diagnostics_go_to_stderr(bin_path):
+    litestream_config = {"bin_path": str(bin_path), "dbs": [{"path": "db.sqlite3"}]}
+    with override_settings(LITESTREAM=litestream_config):
+        cmd = Command()
+        with (
+            patch.object(cmd, "stdout") as mock_stdout,
+            patch.object(cmd, "stderr") as mock_stderr,
+            patch.object(subprocess, "run"),
+        ):
+            cmd.handle(subcommand="databases", verbosity=2)
+    mock_stdout.write.assert_not_called()
+    assert mock_stderr.write.called
 
 
 def test_handle_config_based_command(bin_path):
@@ -879,6 +1001,36 @@ def test_db_location_from_alias_sqlite():
             },
         }
         assert _db_location_from_alias("default") == "/path/to/db.sqlite3"
+
+
+def test_db_location_from_alias_sqlite_relative(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with patch(
+        "django_litestream.management.commands.litestream.settings"
+    ) as mock_conf:
+        mock_conf.DATABASES = {
+            "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": "db.sqlite3"},
+        }
+        assert _db_location_from_alias("default") == str(tmp_path / "db.sqlite3")
+
+
+def test_db_location_from_alias_sqlite_preserves_special_names():
+    with patch(
+        "django_litestream.management.commands.litestream.settings"
+    ) as mock_conf:
+        for name in (
+            ":memory:",
+            "file:memorydb_default?mode=memory&cache=shared",
+            "sqlite:///tmp/db.sqlite3",
+            "sqlite3:///tmp/db.sqlite3",
+        ):
+            mock_conf.DATABASES = {
+                "default": {
+                    "ENGINE": "django.db.backends.sqlite3",
+                    "NAME": name,
+                },
+            }
+            assert _db_location_from_alias("default") == name
 
 
 def test_db_location_from_alias_non_sqlite():
@@ -912,7 +1064,9 @@ def test_bin_path_default():
 def test_litestream_command_coverage():
     expected = {
         "databases",
+        "doctor",
         "ltx",
+        "mcp",
         "replicate",
         "restore",
         "status",
@@ -927,6 +1081,7 @@ def test_daemon_command_coverage():
     expected = {
         "info",
         "list",
+        "monitor",
         "register",
         "unregister",
         "start",

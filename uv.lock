@@ -161,7 +161,7 @@ wheels = [
 
 [[package]]
 name = "django-litestream"
-version = "0.5.20"
+version = "0.5.21"
 source = { editable = "." }
 dependencies = [
     { name = "django" },
@@ -205,7 +205,7 @@ docs = [
 
 [[package]]
 name = "django-litestream-vfs"
-version = "0.5.20"
+version = "0.5.21"
 source = { editable = "django_litestream_vfs" }
 dependencies = [
     { name = "django-litestream" },
@@ -214,8 +214,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "django-litestream", specifier = "~=0.5.20" },
-    { name = "litestream-vfs", specifier = ">=0.5.20" },
+    { name = "django-litestream", specifier = "~=0.5.21" },
+    { name = "litestream-vfs", specifier = ">=0.5.21" },
 ]
 
 [[package]]
@@ -277,13 +277,13 @@ wheels = [
 
 [[package]]
 name = "litestream-vfs"
-version = "0.5.20"
+version = "0.5.21"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e2/74/dd270713ed0e89be2f11cc64c1c8700076d3fbb2de3087d69d78dad93563/litestream_vfs-0.5.20-py3-none-macosx_11_0_arm64.whl", hash = "sha256:4d941f7127b433ff2bdee90022b92656a9a3851937968d8aeed5ed188183448f", size = 18542107, upload-time = "2026-12-08T20:19:25.867Z" },
-    { url = "https://files.pythonhosted.org/packages/3d/d7/6df40eda070e02fe194b621bf4fb60cbe8348c87b0ca69b21b41d3024e12/litestream_vfs-0.5.20-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:44bb607bf88a79c1ecc0a16eb1b8008a3f21a4748fe18f86c5f18908ea1a9c79", size = 19897627, upload-time = "2026-12-08T20:19:37.319Z" },
-    { url = "https://files.pythonhosted.org/packages/83/b6/9e070d03295dffaeb32b3d785af161aaf257200cd6cbefce90b03e12e60b/litestream_vfs-0.5.20-py3-none-manylinux_2_35_aarch64.whl", hash = "sha256:4f4daa1121e62193a958f8476ca1f66cc21c4920b170f65ea434ac774aeaa8d9", size = 31123747, upload-time = "2026-12-08T20:19:31.321Z" },
-    { url = "https://files.pythonhosted.org/packages/0d/b1/9be12551b256dc1305ade754045db826fc327c18799ca83762170d483ecb/litestream_vfs-0.5.20-py3-none-manylinux_2_35_x86_64.whl", hash = "sha256:fc5b0b57f86d98d6bb07d0c5d8bfca5f3abcd5b7a457da83b183db5415e70781", size = 33934770, upload-time = "2026-12-08T20:19:30.395Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/7b/36ff5e34e975527a0005c5ad2fbfb0beaff9eeaf6a91209986e2d749a7b7/litestream_vfs-0.5.21-py3-none-macosx_11_0_arm64.whl", hash = "sha256:4099505f9e09c9140fcd98e6dfae3d86f52a85c25f89f8a4c43dcd762e15d6f3", size = 18594984, upload-time = "2026-12-15T13:33:44.644Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/10/b2bede64966e3193d552a1b91fa97522f20e1cd74128c94e13c02f94e553/litestream_vfs-0.5.21-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:2c08e13881ed2aa2a3e348f6b7c4b66dc06d357d57277c063f165e43ee210a7c", size = 19954361, upload-time = "2026-12-15T13:33:46.535Z" },
+    { url = "https://files.pythonhosted.org/packages/53/b5/28a9a7982f43f981a16b83eda2b436541a63f3cafc2643ecd7de2384a1c9/litestream_vfs-0.5.21-py3-none-manylinux_2_35_aarch64.whl", hash = "sha256:63e9d970740304de8fb4f1ecf712635e43def1a0a03d3e3807a66d584a39f2ad", size = 31207860, upload-time = "2026-12-15T13:33:53.886Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/e6/d68f4dc2c4a789810aeb0e110308722c1e71edef44559cacff395b0295da/litestream_vfs-0.5.21-py3-none-manylinux_2_35_x86_64.whl", hash = "sha256:ea4ecd528a9ab3fe0decf239148c47b70615acb84dec553b25aee431059de9e1", size = 34026534, upload-time = "2026-12-15T13:33:52.238Z" },
 ]
 
 [[package]]

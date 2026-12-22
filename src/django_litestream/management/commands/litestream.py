@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from django.conf import settings
-from django.core.management import BaseCommand
+from django.core.management import BaseCommand, CommandError
 import yaml
 import sys
 
@@ -22,12 +22,22 @@ if TYPE_CHECKING:
     from argparse import ArgumentParser
 
 
-LITESTREAM_VERSION = "0.5.20"
+LITESTREAM_VERSION = "0.5.21"
 
 # Commands that accept the `-no-expand-env` flag. `version` does not, and the
 # daemon commands in DAEMON_COMMANDS never read a config file.
 NO_EXPAND_ENV_COMMANDS = frozenset(
-    {"databases", "ltx", "replicate", "restore", "status", "reset", "wal"}
+    {
+        "databases",
+        "doctor",
+        "ltx",
+        "mcp",
+        "replicate",
+        "restore",
+        "status",
+        "reset",
+        "wal",
+    }
 )
 
 LITESTREAM_COMMANDS = {
@@ -38,6 +48,76 @@ LITESTREAM_COMMANDS = {
                 "name": "-json",
                 "action": "store_true",
                 "help": "Output raw JSON instead of human-readable text.",
+                "required": False,
+            },
+        ],
+    },
+    "doctor": {
+        "description": "Diagnose and optionally fix S3 region configuration",
+        "arguments": [
+            {
+                "name": "-check-s3",
+                "action": "store_true",
+                "help": "Query S3 GetBucketLocation and ListObjectsV2 (MaxKeys=1) to "
+                "verify actual bucket regions, credentials, and regional access.",
+                "required": False,
+            },
+            {
+                "name": "-fix",
+                "action": "store_true",
+                "help": "Pin discovered regions directly in the configuration file "
+                "(implies -check-s3). Not supported by django-litestream, which "
+                "generates a temporary config from Django settings.",
+                "required": False,
+            },
+            {
+                "name": "-json",
+                "action": "store_true",
+                "help": "Output raw JSON instead of human-readable text.",
+                "required": False,
+            },
+        ],
+    },
+    "mcp": {
+        "description": "Runs a standalone MCP server (stdio or HTTP)",
+        "arguments": [
+            {
+                "name": "-addr",
+                "help": "Serve MCP over Streamable HTTP at ADDR instead of stdio.",
+                "required": False,
+            },
+            {
+                "name": "-auth-token",
+                "help": "Require Bearer token authentication on HTTP requests "
+                "(HTTP mode only).",
+                "required": False,
+            },
+            {
+                "name": "-allow-unauthenticated-remote",
+                "action": "store_true",
+                "help": "Allow binding -addr to a non-loopback address without "
+                "-auth-token (for trusted reverse-proxy deployments only).",
+                "required": False,
+            },
+            {
+                "name": "-allow-offline-reset",
+                "action": "store_true",
+                "help": "Allow litestream_reset in standalone mode (disabled by "
+                "default to avoid mutating local state owned by a running daemon).",
+                "required": False,
+            },
+            {
+                "name": "-socket",
+                "help": "Pin a Unix control socket path to enable daemon control "
+                "MCP tools.",
+                "required": False,
+            },
+            {
+                "name": "-allow-daemon-mutations",
+                "action": "store_true",
+                "help": "Enable mutating daemon control tools (sync, start, stop, "
+                "register, unregister). Defaults to read-only list and daemon_info "
+                "only.",
                 "required": False,
             },
         ],
@@ -67,7 +147,6 @@ LITESTREAM_COMMANDS = {
         "arguments": [
             {
                 "name": "-exec",
-                "nargs": "+",
                 "help": "Executes a subcommand. Litestream will exit when the child process exits. "
                 "Useful for simple process management.",
                 "required": False,
@@ -160,6 +239,13 @@ LITESTREAM_COMMANDS = {
                 "name": "-follow-lock-timeout",
                 "help": "Maximum wait for SQLite database locks in follow mode. "
                 "Defaults to 5s.",
+                "required": False,
+            },
+            {
+                "name": "-exec",
+                "help": "Executes a subcommand after initial restore completes. "
+                "This flag implies -f and litestream exits when the child exits. "
+                "Quote multi-word commands, e.g. -exec 'my-app --readonly'.",
                 "required": False,
             },
             {
@@ -413,6 +499,27 @@ DAEMON_COMMANDS = {
             },
         ],
     },
+    "monitor": {
+        "description": "Monitor replication status in real-time (requires running daemon)",
+        "arguments": [
+            {
+                "name": "-socket",
+                "help": "Path to the control socket. Defaults to /var/run/litestream.sock.",
+                "required": False,
+            },
+            {
+                "name": "-db",
+                "help": "Filter events to a specific database path.",
+                "required": False,
+            },
+            {
+                "name": "-json",
+                "action": "store_true",
+                "help": "Output raw NDJSON without formatting.",
+                "required": False,
+            },
+        ],
+    },
     "sync": {
         "description": "Force an immediate sync for a database (requires running daemon)",
         "arguments": [
@@ -508,6 +615,14 @@ class Command(BaseCommand):
                 "or download it from https://github.com/benbjohnson/litestream/releases"
             )
 
+        if options["subcommand"] == "doctor" and options.get("fix"):
+            raise CommandError(
+                "`doctor -fix` edits a YAML config file in place, but "
+                "django-litestream generates a temporary config from Django "
+                "settings. Run `doctor -check-s3` to inspect and pin the region "
+                "in LITESTREAM manually."
+            )
+
         if options["subcommand"] == "config":
             with generate_temp_config() as config:
                 self.stdout.write(Path(config).read_text())
@@ -529,10 +644,10 @@ class Command(BaseCommand):
         elif options["subcommand"] in DAEMON_COMMANDS:
             ls_args = self.parse_daemon_args(options["subcommand"], options)
             if options["verbosity"] > 2:
-                self.stdout.write(f"Options: {options}")
+                self.stderr.write(f"Options: {options}")
             if options["verbosity"] > 1:
-                self.stdout.write(f"Litestream bin: {app_settings.bin_path}")
-                self.stdout.write(f"Litestream args: {ls_args}")
+                self.stderr.write(f"Litestream bin: {app_settings.bin_path}")
+                self.stderr.write(f"Litestream args: {ls_args}")
             try:
                 subprocess.run([app_settings.bin_path, *ls_args], check=False)
             except KeyboardInterrupt:
@@ -542,10 +657,10 @@ class Command(BaseCommand):
                 options["config"] = Path(config)
                 ls_args = self.parse_args(options["subcommand"], options)
                 if options["verbosity"] > 2:
-                    self.stdout.write(f"Options: {options}")
+                    self.stderr.write(f"Options: {options}")
                 if options["verbosity"] > 1:
-                    self.stdout.write(f"Litestream bin: {app_settings.bin_path}")
-                    self.stdout.write(f"Litestream args: {ls_args}")
+                    self.stderr.write(f"Litestream bin: {app_settings.bin_path}")
+                    self.stderr.write(f"Litestream args: {ls_args}")
                 try:
                     subprocess.run([app_settings.bin_path, *ls_args], check=False)
                 except KeyboardInterrupt:
@@ -567,7 +682,7 @@ class Command(BaseCommand):
                 continue
             if value is None:
                 continue
-            if dest == "db_path":
+            if dest in {"db_path", "db"}:
                 value = _db_location_from_alias(value)
             if isinstance(value, list):
                 value = " ".join(value).strip()
@@ -601,7 +716,7 @@ class Command(BaseCommand):
                 continue
             if value is None:
                 continue
-            if dest == "db_path":
+            if dest in {"db_path", "db"}:
                 value = _db_location_from_alias(value)
             if isinstance(value, list):
                 value = " ".join(value).strip()
@@ -665,7 +780,10 @@ class Command(BaseCommand):
 def _db_location_from_alias(alias: str) -> str:
     db_settings = settings.DATABASES.get(alias, {})
     if db_settings.get("ENGINE") == "django.db.backends.sqlite3":
-        return db_settings["NAME"]
+        name = str(db_settings["NAME"])
+        if name.startswith((":memory:", "file:", "sqlite://", "sqlite3://")):
+            return name
+        return str(Path(name).expanduser().resolve())
     return alias
 
 

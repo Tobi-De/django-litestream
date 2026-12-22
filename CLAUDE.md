@@ -69,7 +69,9 @@ All upstream Litestream commands plus custom commands:
 | Command | Description |
 |---------|-------------|
 | `databases` | List databases specified in config file |
+| `doctor` | Diagnose and optionally fix S3 region configuration |
 | `ltx` | List available LTX files for a database |
+| `mcp` | Runs a standalone MCP server (stdio or HTTP) |
 | `replicate` | Runs a server to replicate databases |
 | `restore` | Recovers database backup from a replica |
 | `status` | Show replication status for databases |
@@ -79,7 +81,7 @@ All upstream Litestream commands plus custom commands:
 | `config` | Show generated Litestream configuration (custom) |
 | `verify` | Verify backup integrity (custom) |
 
-Daemon control commands (`info`, `list`, `register`, `unregister`, `start`, `stop`, `sync`) are defined separately in `DAEMON_COMMANDS`: they talk to a running `replicate` daemon over its control socket and are invoked **without** `-config`, so they must not be added to `LITESTREAM_COMMANDS`.
+Daemon control commands (`info`, `list`, `monitor`, `register`, `unregister`, `start`, `stop`, `sync`) are defined separately in `DAEMON_COMMANDS`: they talk to a running `replicate` daemon over its control socket and are invoked **without** `-config`, so they must not be added to `LITESTREAM_COMMANDS`.
 
 CLI flags are a hand-maintained mirror of the bundled binary. `tests/test_litestream.py` cross-checks every flag against `litestream <cmd> -h` from the bundled binary (`scripts/install_binary.py` fetches it in CI), so drift fails the build instead of failing at runtime.
 
@@ -211,7 +213,7 @@ Litestream config uses environment variables for credentials:
 - Use `-no-expand-env` flag to disable expansion
 
 ### Binary Management
-- Binary version is `LITESTREAM_VERSION` in `src/django_litestream/management/commands/litestream.py` (currently 0.5.20)
+- Binary version is `LITESTREAM_VERSION` in `src/django_litestream/management/commands/litestream.py` (currently 0.5.21)
 - `scripts/build_binaries.py` downloads official GitHub release binaries, injects them into platform wheels
 - Supports Linux, macOS, Windows on x86_64, ARM64, ARMv7, ARMv6
 - Makes executable on Unix systems

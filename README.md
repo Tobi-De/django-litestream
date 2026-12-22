@@ -155,9 +155,11 @@ python manage.py litestream verify default
 All [Litestream commands](https://litestream.io/reference/) are exposed as management commands. Run `python manage.py litestream` to see the full list. Key notes:
 
 - **`replicate`**: Run in production via a process manager. Use `-exec` to wrap your application server. `-force-snapshot` and `-enforce-retention` require `-once`.
-- **`restore`**: Supports `-timestamp` and `-txid` for point-in-time recovery, `-f` for follow mode (with `-follow-interval` and `-follow-lock-timeout`), `-integrity-check` for post-restore verification, and `-json` for machine-readable output.
+- **`restore`**: Supports `-timestamp` and `-txid` for point-in-time recovery, `-f` for follow mode (with `-follow-interval` and `-follow-lock-timeout`), `-exec` to run a subprocess in follow mode, `-integrity-check` for post-restore verification, and `-json` for machine-readable output.
+- **`doctor`**: Diagnoses S3 region configuration (`-check-s3`, `-json`). `-fix` is refused because the wrapper generates a temporary config from Django settings; pin `region` in `LITESTREAM` explicitly. Auto-generated replicas use the legacy `LITESTREAM_*` env var names that doctor flags; set explicit `access-key-id`/`secret-access-key` values to switch to `AWS_*` names.
+- **`mcp`**: Runs a standalone MCP server over stdio or Streamable HTTP (`-addr`, auth, socket, and mutation flags are exposed).
 - **`ltx`**: Use `-level` with `0-9` or `all`; `-json` for scripting. `wal` is a deprecated alias.
-- **Daemon control** (`info`, `list`, `register`, `unregister`, `start`, `stop`, `sync`): Communicate with a running `replicate` daemon over its control socket. These commands do not read a config file, so the socket must be enabled where the daemon runs:
+- **Daemon control** (`info`, `list`, `monitor`, `register`, `unregister`, `start`, `stop`, `sync`): Communicate with a running `replicate` daemon over its control socket. These commands do not read a config file, so the socket must be enabled where the daemon runs:
 
   ```python
   LITESTREAM = {
