@@ -155,7 +155,7 @@ python manage.py litestream verify default
 All [Litestream commands](https://litestream.io/reference/) are exposed as management commands. Run `python manage.py litestream` to see the full list. Key notes:
 
 - **`replicate`**: Run in production via a process manager. Use `-exec` to wrap your application server. `-force-snapshot` and `-enforce-retention` require `-once`.
-- **`restore`**: Supports `-timestamp` and `-txid` for point-in-time recovery, `-f` for follow mode (with `-follow-interval`), `-integrity-check` for post-restore verification, and `-json` for machine-readable output.
+- **`restore`**: Supports `-timestamp` and `-txid` for point-in-time recovery, `-f` for follow mode (with `-follow-interval` and `-follow-lock-timeout`), `-integrity-check` for post-restore verification, and `-json` for machine-readable output.
 - **`ltx`**: Use `-level` with `0-9` or `all`; `-json` for scripting. `wal` is a deprecated alias.
 - **Daemon control** (`info`, `list`, `register`, `unregister`, `start`, `stop`, `sync`): Communicate with a running `replicate` daemon over its control socket. These commands do not read a config file, so the socket must be enabled where the daemon runs:
 

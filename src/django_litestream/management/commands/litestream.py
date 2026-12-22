@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from argparse import ArgumentParser
 
 
-LITESTREAM_VERSION = "0.5.19"
+LITESTREAM_VERSION = "0.5.20"
 
 # Commands that accept the `-no-expand-env` flag. `version` does not, and the
 # daemon commands in DAEMON_COMMANDS never read a config file.
@@ -154,6 +154,12 @@ LITESTREAM_COMMANDS = {
             {
                 "name": "-follow-interval",
                 "help": "Polling interval for follow mode. Defaults to 1s.",
+                "required": False,
+            },
+            {
+                "name": "-follow-lock-timeout",
+                "help": "Maximum wait for SQLite database locks in follow mode. "
+                "Defaults to 5s.",
                 "required": False,
             },
             {

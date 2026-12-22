@@ -256,7 +256,7 @@ def test_generate_temp_config_passes_through_unmanaged_paths():
             assert db_config["replica"]["type"] == "s3"
 
 
-# Every yaml key accepted by Litestream v0.5.19's Config/ReplicaSettings.
+# Every yaml key accepted by Litestream v0.5.20's Config/ReplicaSettings.
 # `shutdown-timeout` is handled by a special raw decode upstream, so the strict
 # key checker added in v0.5.19 currently warns about it despite it being valid.
 UPSTREAM_TOP_LEVEL_OPTIONS = {
@@ -365,7 +365,7 @@ CONFIG_ONLY_OPTIONS = frozenset(
     }
 )
 
-# Every yaml key accepted by Litestream v0.5.19's ReplicaConfig.
+# Every yaml key accepted by Litestream v0.5.20's ReplicaConfig.
 UPSTREAM_REPLICA_OPTIONS = {
     "type": "s3",
     "name": "primary",
@@ -378,7 +378,7 @@ UPSTREAM_REPLICA_OPTIONS = {
     },
 }
 
-# Every yaml key accepted by Litestream v0.5.19's DBConfig.
+# Every yaml key accepted by Litestream v0.5.20's DBConfig.
 UPSTREAM_DB_OPTIONS = {
     "path": "/srv/example.db",
     "dir": "/srv/databases",
@@ -607,6 +607,11 @@ def test_parse_args_no_extra_options(subcommand):
         ),
         ("restore", {"f": True}, ["-f"]),
         ("restore", {"follow_interval": "5s"}, ["-follow-interval", "5s"]),
+        (
+            "restore",
+            {"follow_lock_timeout": "5s"},
+            ["-follow-lock-timeout", "5s"],
+        ),
         ("restore", {"dry_run": True}, ["-dry-run"]),
         ("restore", {"force": True}, ["-force"]),
         ("restore", {"json": True}, ["-json"]),
