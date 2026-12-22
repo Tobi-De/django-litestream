@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from argparse import ArgumentParser
 
 
-LITESTREAM_VERSION = "0.5.18"
+LITESTREAM_VERSION = "0.5.19"
 
 # Commands that accept the `-no-expand-env` flag. `version` does not, and the
 # daemon commands in DAEMON_COMMANDS never read a config file.
@@ -165,7 +165,8 @@ LITESTREAM_COMMANDS = {
             {
                 "name": "-force",
                 "action": "store_true",
-                "help": "Overwrite an existing output database and SQLite sidecar files.",
+                "help": "Overwrite an existing output database and SQLite sidecar files. "
+                "Required to remove sidecar files even when the output database is absent.",
                 "required": False,
             },
             {

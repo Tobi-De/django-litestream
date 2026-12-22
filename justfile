@@ -41,7 +41,7 @@ logchanges *ARGS:
         echo "Tag v${version} already exists. Skipping."
         exit 1
     fi
-    just logchanges
+    just logchanges --tag "v${version}"
     [ -z "$(git status --porcelain)" ] && { echo "No changes to commit."; git push; exit 0; }
     git add -A
     git commit -m "Generate changelog for version ${version}"

@@ -256,27 +256,33 @@ def test_generate_temp_config_passes_through_unmanaged_paths():
             assert db_config["replica"]["type"] == "s3"
 
 
-# Every yaml key accepted by Litestream v0.5.18's Config/ReplicaSettings.
+# Every yaml key accepted by Litestream v0.5.19's Config/ReplicaSettings.
+# `shutdown-timeout` is handled by a special raw decode upstream, so the strict
+# key checker added in v0.5.19 currently warns about it despite it being valid.
 UPSTREAM_TOP_LEVEL_OPTIONS = {
     # Config fields
     "addr": ":9090",
-    "socket": {"enabled": True, "path": "/var/run/litestream.sock"},
+    "socket": {
+        "enabled": True,
+        "path": "/var/run/litestream.sock",
+        "permissions": 384,
+    },
     "levels": [{"interval": "30s"}],
     "snapshot": {"interval": "6h", "retention": "168h"},
-    "validation": {"enabled": True, "interval": "1h"},
+    "validation": {"interval": "1h"},
     "l0-retention": "10m",
     "l0-retention-check-interval": "5m",
     "verify-compaction": True,
-    "retention": {
-        "enabled": True,
-        "interval": "1h",
-        "min-interval": "10m",
-        "max-interval": "24h",
-    },
+    "retention": {"enabled": True},
     "heartbeat-url": "https://hc.example/ping",
-    "heartbeat-interval": "10s",
+    "heartbeat-interval": "1m",
     "exec": "true",
-    "logging": {"level": "info", "type": "text"},
+    "logging": {
+        "level": "info",
+        "type": "text",
+        "stderr": False,
+        "source": False,
+    },
     "mcp-addr": ":9091",
     "shutdown-timeout": "45s",
     "shutdown-sync-timeout": "30s",
@@ -297,6 +303,7 @@ UPSTREAM_TOP_LEVEL_OPTIONS = {
     "require-content-md5": True,
     "put-object-content-md5": True,
     "skip-verify": True,
+    "ca-file": "/tmp/ca.pem",
     "storage-class": "STANDARD",
     "part-size": "5MB",
     "concurrency": 4,
@@ -323,19 +330,58 @@ UPSTREAM_TOP_LEVEL_OPTIONS = {
     "username": "nats-user",
     "token": "nats-token",
     "tls": True,
-    "root-cas": "/tmp/root-ca.pem",
+    "root-cas": ["/tmp/root-ca.pem"],
     "client-cert": "/tmp/client.pem",
     "client-key": "/tmp/client.key",
     "max-reconnects": 5,
     "reconnect-wait": "1s",
     "timeout": "10s",
-    "identities": ["/tmp/identity"],
-    "recipients": ["age1example"],
-    "age": True,
+    "age": {
+        "identities": ["/tmp/identity"],
+        "recipients": ["age1example"],
+    },
 }
 
-# Every yaml key accepted by Litestream v0.5.18's DBConfig.
+# Config fields that are not part of inline ReplicaSettings.
+CONFIG_ONLY_OPTIONS = frozenset(
+    {
+        "addr",
+        "socket",
+        "levels",
+        "snapshot",
+        "validation",
+        "l0-retention",
+        "l0-retention-check-interval",
+        "verify-compaction",
+        "retention",
+        "heartbeat-url",
+        "heartbeat-interval",
+        "exec",
+        "logging",
+        "mcp-addr",
+        "shutdown-timeout",
+        "shutdown-sync-timeout",
+        "shutdown-sync-interval",
+    }
+)
+
+# Every yaml key accepted by Litestream v0.5.19's ReplicaConfig.
+UPSTREAM_REPLICA_OPTIONS = {
+    "type": "s3",
+    "name": "primary",
+    "path": "db.sqlite3",
+    "url": "s3://bucket/db.sqlite3",
+    **{
+        key: value
+        for key, value in UPSTREAM_TOP_LEVEL_OPTIONS.items()
+        if key not in CONFIG_ONLY_OPTIONS
+    },
+}
+
+# Every yaml key accepted by Litestream v0.5.19's DBConfig.
 UPSTREAM_DB_OPTIONS = {
+    "path": "/srv/example.db",
+    "dir": "/srv/databases",
     "pattern": "*.sqlite3",
     "recursive": True,
     "watch": True,
@@ -393,6 +439,60 @@ def test_generate_temp_config_preserves_every_upstream_db_option(key, value):
             with open(config_path) as f:
                 config = load(f, Loader=Loader)
             assert config["dbs"][0][key] == value
+
+
+@pytest.mark.parametrize("key,value", UPSTREAM_REPLICA_OPTIONS.items())
+def test_generate_temp_config_preserves_every_upstream_replica_option(key, value):
+    litestream_config = {"dbs": [{"path": "default", "replica": {key: value}}]}
+    with override_settings(LITESTREAM=litestream_config):
+        with generate_temp_config() as config_path:
+            with open(config_path) as f:
+                config = load(f, Loader=Loader)
+            assert config["dbs"][0]["replica"][key] == value
+
+
+def test_generated_config_is_accepted_by_bundled_binary(tmp_path):
+    binary = app_settings.bin_path
+    if not binary.exists():
+        pytest.skip(f"litestream binary not bundled at {binary}")
+
+    db_path = tmp_path / "db.sqlite3"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+
+    db_options = {
+        key: value
+        for key, value in UPSTREAM_DB_OPTIONS.items()
+        if key not in {"path", "dir", "watch", "meta-dir", "replicas"}
+    }
+    db_options.update(
+        {
+            "path": str(db_path),
+            "meta-path": str(tmp_path / "meta"),
+            "replica": {"type": "file", "path": str(tmp_path / "replica")},
+        }
+    )
+    top_level = {
+        key: value
+        for key, value in UPSTREAM_TOP_LEVEL_OPTIONS.items()
+        # shutdown-timeout: known upstream strict-decode false positive.
+        # age: rejected at runtime in 0.5.x ("not currently supported").
+        if key not in {"shutdown-timeout", "age"}
+    }
+    litestream_config = {**top_level, "dbs": [db_options]}
+
+    with override_settings(LITESTREAM=litestream_config):
+        with generate_temp_config() as config_path:
+            result = subprocess.run(
+                [binary, "databases", "-config", config_path],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+    output = result.stdout + result.stderr
+    assert "unrecognized or duplicate key" not in output
+    assert result.returncode == 0, output
 
 
 def test_generate_temp_config_forwards_unknown_keys():

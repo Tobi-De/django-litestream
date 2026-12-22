@@ -46,7 +46,7 @@ LITESTREAM = {
 }
 ```
 
-All [Litestream config options](https://litestream.io/reference/config/) are supported (`addr`, `logging`, `mcp-addr`, `access-key-id`, `shutdown-timeout`, etc.) and forwarded verbatim; only `path_prefix`, `bin_path` and `vfs` are consumed by the wrapper.
+All [Litestream config options](https://litestream.io/reference/config/) are supported (`addr`, `logging`, `mcp-addr`, `access-key-id`, `ca-file`, `shutdown-timeout`, etc.) and forwarded verbatim; only `path_prefix`, `bin_path` and `vfs` are consumed by the wrapper.
 
 ### Database aliases
 

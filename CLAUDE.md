@@ -211,7 +211,7 @@ Litestream config uses environment variables for credentials:
 - Use `-no-expand-env` flag to disable expansion
 
 ### Binary Management
-- Binary version is `LITESTREAM_VERSION` in `src/django_litestream/management/commands/litestream.py` (currently 0.5.18)
+- Binary version is `LITESTREAM_VERSION` in `src/django_litestream/management/commands/litestream.py` (currently 0.5.19)
 - `scripts/build_binaries.py` downloads official GitHub release binaries, injects them into platform wheels
 - Supports Linux, macOS, Windows on x86_64, ARM64, ARMv7, ARMv6
 - Makes executable on Unix systems
